@@ -5,7 +5,13 @@ import { ClinicalFeatures, ConsultResponse } from "../types";
 export const generateRheumAssessment = async (
   data: ClinicalFeatures
 ): Promise<ConsultResponse> => {
-  const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+  const apiKey = process.env.API_KEY;
+  
+  if (!apiKey || apiKey === 'undefined') {
+    throw new Error("API_KEY가 설정되지 않았습니다. Vercel 환경 변수 설정을 확인하고 다시 배포해주세요.");
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
   
   let systemContext = '';
   let dataSummary = '';
@@ -57,7 +63,6 @@ export const generateRheumAssessment = async (
       - ENA Panel: Sm(${data.antiSmResult}), Ro(${data.antiRoResult}), La(${data.antiLaResult}), Scl70(${data.antiScl70Result}), Jo1(${data.antiJo1Result}), dsDNA(${data.antiDsDnaResult})
       - Myositis Panel: Result(${data.myositisPanelResult}), PL-7(${data.antiPl7Result}), PL-12(${data.antiPl12Result}), EJ(${data.antiEjResult}), OJ(${data.antiOjResult}), SRP(${data.antiSrpResult}), Mi2-alpha(${data.antiMi2AlphaResult}), Mi2-beta(${data.antiMi2BetaResult}), MDA5(${data.antiMda5Result}), TIF1-gamma(${data.antiTif1GammaResult}), NXP2(${data.antiNxp2Result})
       - APS Panel: LA(${data.lupusAnticoagulantResult}), ACL(${data.antiCardiolipinResult}), B2GP1(${data.antiB2GP1Result})
-      - (Note: 'NOT_DONE' or 'ND' means the test was not performed or results are pending.)
     `;
   }
 
@@ -68,7 +73,7 @@ export const generateRheumAssessment = async (
     DEMOGRAPHICS: Age ${data.age}, Gender ${data.gender}
     CLINICAL SUMMARY: ${dataSummary}
     
-    MEDICAL HISTORY & DIAGNOSES (Provided by user):
+    MEDICAL HISTORY & DIAGNOSES:
     ${data.comorbidities}
 
     LABORATORY RESULTS & VITALS:
@@ -78,25 +83,13 @@ export const generateRheumAssessment = async (
     Draft a professional SOAP consult note. 
     
     CRITICAL FORMATTING RULES FOR ASSESSMENT (A:) SECTION:
-    - You MUST use the professional medical record format with numbered bullets (#.) followed by details on the next line with indentation.
-    - Example Format:
-      A:
-      #. Diagnosis Name
-         - Status, Severity, or specific features (e.g., activity level, s/p status, current medications)
-    - Do NOT use standard long paragraphs.
+    - Use numbered bullets (#.) followed by indented details.
     - Language: ${data.language}.
-
-    SPECIAL INSTRUCTIONS FOR MISC MODE:
-    - If many key markers are 'NOT_DONE' but clinical symptoms suggest a specific CTD (Connective Tissue Disease), suggest performing those tests in the 'Suggested Plan'.
-    - If Myositis antibodies (like MDA5, Jo-1) are positive with ILD/skin findings, discuss Antisynthetase syndrome or Clinically Amyopathic Dermatomyositis (CADM).
-    - If the context is mostly "antibody positive" without clear clinical features, STERNLY remind the requester that diagnosis cannot be made based on antibodies alone.
-    - Explain that Rheumatology diagnosis relies on clinical symptoms (joint, skin, multi-organ) + laboratory correlation.
-    - If APS antibodies are positive, mention the need for repeat testing after 12 weeks for formal diagnosis.
   `;
 
   try {
     const response = await ai.models.generateContent({
-      model: "gemini-3-pro-preview",
+      model: "gemini-3-flash-preview",
       contents: prompt,
       config: {
         responseMimeType: "application/json",
@@ -125,8 +118,8 @@ export const generateRheumAssessment = async (
     });
 
     return JSON.parse(response.text || "{}") as ConsultResponse;
-  } catch (e) {
+  } catch (e: any) {
     console.error("Gemini API Error:", e);
-    throw new Error(e instanceof Error ? e.message : "Failed to generate assessment.");
+    throw new Error(e.message || "Failed to generate assessment.");
   }
 };
